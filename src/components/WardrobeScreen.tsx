@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useEffect, useCallback, useRef } from 'react';
+import { useState, useEffect, useCallback, useRef, type FormEvent } from 'react';
 import { Search, Check, ShoppingBag } from 'lucide-react';
 import { apiFetch } from '@/lib/api';
 import WeatherBar from './WeatherBar';
@@ -19,6 +19,14 @@ interface ClaudeOutfit {
   categories: string[];
   colors: string[];
 }
+
+type OutfitContext = 'detente' | 'professionnel' | 'festif';
+
+const OUTFIT_CONTEXTS: { value: OutfitContext; label: string }[] = [
+  { value: 'detente', label: 'Détente' },
+  { value: 'professionnel', label: 'Professionnel' },
+  { value: 'festif', label: 'Festif' },
+];
 
 interface Props {
   outfit: OutfitItem[];
@@ -201,6 +209,10 @@ export default function WardrobeScreen({ outfit, onToggleOutfit, onGoTryOn }: Pr
   const [dailyOutfits, setDailyOutfits] = useState<ClaudeOutfit[]>([]);
   const [currentOutfitIndex, setCurrentOutfitIndex] = useState(0);
   const [loadingOutfit, setLoadingOutfit] = useState(false);
+  const [outfitContext, setOutfitContext] = useState<OutfitContext | ''>('');
+  const [contextDetails, setContextDetails] = useState('');
+  const [outfitError, setOutfitError] = useState<string | null>(null);
+  const [outfitRequested, setOutfitRequested] = useState(false);
 
 
   
@@ -224,25 +236,34 @@ export default function WardrobeScreen({ outfit, onToggleOutfit, onGoTryOn }: Pr
   
 /* ----------- LOAD OUTFIT OF THE DAY (IA) ----------- */
 
-  useEffect(() => {
-    async function fetchOutfitOfTheDay() {
-      setLoadingOutfit(true);
-      try {
-        const res = await apiFetch<{ outfits: ClaudeOutfit[] }>(
-          '/api/outfit-of-the-day',
-          { method: 'POST' }
-        );
-        setDailyOutfits(res.outfits ?? []);
-        setCurrentOutfitIndex(0);
-      } catch (err) {
-        console.error('Failed to load daily outfit', err);
-      } finally {
-        setLoadingOutfit(false);
-      }
-    }
+  async function fetchOutfitOfTheDay(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!outfitContext || loadingOutfit) return;
 
-    fetchOutfitOfTheDay();
-  }, []);
+    setLoadingOutfit(true);
+    setOutfitError(null);
+    setDailyOutfits([]);
+    setOutfitRequested(false);
+    try {
+      const res = await apiFetch<{ outfits: ClaudeOutfit[] }>(
+        '/api/outfit-of-the-day',
+        {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ context: outfitContext, details: contextDetails.trim() }),
+        }
+      );
+      if (!Array.isArray(res.outfits)) throw new Error('Réponse de recommandation invalide');
+      setDailyOutfits(res.outfits);
+      setCurrentOutfitIndex(0);
+      setOutfitRequested(true);
+    } catch (err) {
+      console.error('Failed to load daily outfit', err);
+      setOutfitError('Impossible de charger la recommandation. Réessaie dans un instant.');
+    } finally {
+      setLoadingOutfit(false);
+    }
+  }
 
   const currentOutfit = dailyOutfits[currentOutfitIndex];
   const suggestedByCategory = currentOutfit
@@ -427,9 +448,57 @@ async function compressImage(
       
       
     {/* -------- OUTFIT OF THE DAY -------- */}
-    {currentOutfit && (
-      <section className="mx-5 mb-6 p-4 rounded-2xl bg-secondary/5 border border-secondary/15">
+      <section className="mt-4 mb-6 p-4 rounded-2xl bg-secondary/5 border border-secondary/15">
+        <h2 className="font-bold text-sm mb-1">Ta tenue du jour ✨</h2>
+        <p className="text-xs text-dim mb-3">Choisis le contexte pour recevoir une recommandation adaptée à ta journée.</p>
+        <form onSubmit={fetchOutfitOfTheDay}>
+          <fieldset disabled={loadingOutfit}>
+            <legend className="text-xs font-semibold mb-2">Quel est le contexte ?</legend>
+            <div className="flex flex-wrap gap-3 mb-3">
+              {OUTFIT_CONTEXTS.map(context => (
+                <label key={context.value} className="flex items-center gap-1.5 text-xs">
+                  <input
+                    type="radio"
+                    name="outfit-context"
+                    value={context.value}
+                    checked={outfitContext === context.value}
+                    onChange={() => { setOutfitContext(context.value); setDailyOutfits([]); setOutfitRequested(false); setOutfitError(null); }}
+                    required
+                    className="accent-secondary"
+                  />
+                  {context.label}
+                </label>
+              ))}
+            </div>
+            <label htmlFor="outfit-context-details" className="block text-xs font-semibold mb-1">
+              Précisions sur le contexte (facultatif)
+            </label>
+            <input
+              id="outfit-context-details"
+              type="text"
+              value={contextDetails}
+              onChange={event => { setContextDetails(event.target.value); setDailyOutfits([]); setOutfitRequested(false); setOutfitError(null); }}
+              maxLength={500}
+              placeholder="Ex. : je vois ma famille, je travaille dans la vente…"
+              className="w-full px-3 py-2 bg-card border border-border rounded-xl text-sm outline-none focus:border-secondary"
+            />
+          </fieldset>
+          <button
+            type="submit"
+            disabled={!outfitContext || loadingOutfit}
+            className="mt-3 px-3 py-2 text-xs font-semibold rounded-lg bg-secondary text-white disabled:opacity-50"
+          >
+            {loadingOutfit ? 'Recherche en cours…' : 'Voir ma recommandation'}
+          </button>
+        </form>
+        {loadingOutfit && <p role="status" className="text-xs text-dim mt-3">Préparation de ta tenue…</p>}
+        {outfitError && <p role="alert" className="text-xs text-red-600 mt-3">{outfitError}</p>}
+        {outfitRequested && dailyOutfits.length === 0 && (
+          <p role="status" className="text-xs text-dim mt-3">Aucune tenue proposée pour le moment.</p>
+        )}
 
+        {currentOutfit && (
+          <div className="mt-4">
         {/* 🧠 TEXTE CLAUDE */}
         <h3 className="font-bold text-sm mb-1">
           👗 {currentOutfit.label}
@@ -479,7 +548,7 @@ async function compressImage(
                 <div className="flex gap-2 overflow-x-auto no-scrollbar">
                   {garments.map(g => (
                     <div key={g.id} className="w-[100px] shrink-0">
-                      <GarmentCard item={g} />
+                      <GarmentCard item={g} selected={isInOutfit(g.id)} onClick={() => onToggleOutfit({ id: g.id, analysis: g.analysis, file_path: g.file_path })} />
                     </div>
                   ))}
                 </div>
@@ -499,8 +568,9 @@ async function compressImage(
             🔄 Autre tenue
           </button>
         )}
+          </div>
+        )}
       </section>
-    )}
 
         {/* Search */}
         <div className="flex gap-2 mt-4">

@@ -112,7 +112,8 @@ export default function TryOnScreen({ outfit, onRemove, onResult, onAddMore, gen
           clearInterval(tick);
           setProgress(100);
 
-          setResultUrl(`${job.render_url}?t=${Date.now()}`);
+          // Keep the exact URL returned by backend (signed URLs must not be altered).
+          setResultUrl(job.render_url);
           return;
         }
 
@@ -156,29 +157,32 @@ export default function TryOnScreen({ outfit, onRemove, onResult, onAddMore, gen
 
   async function handleDownload() {
     if (!resultUrl) return;
-    
-    const res = await fetch(resultUrl);
-    const blob = await res.blob();
-    const file = new File([blob], `fitlab_${Date.now()}.png`, { type: 'image/png' });
 
-    // ✅ Télécharger
     try {
       const res = await fetch(resultUrl);
+      if (!res.ok) throw new Error(`Download failed (${res.status})`);
+
       const blob = await res.blob();
+      const file = new File([blob], `fitlab_${Date.now()}.png`, { type: blob.type || 'image/png' });
       const url = URL.createObjectURL(blob);
+
       const a = document.createElement('a');
       a.href = url;
       a.download = `fitlab_${Date.now()}.png`;
       a.click();
       URL.revokeObjectURL(url);
 
-      
-      // ✅ Proposer le partage juste après
+      // Propose sharing after local download when available.
       proposeShare(file);
 
-    } catch {}
-
-    
+    } catch {
+      // Fallback for signed or cross-origin URLs that cannot be fetched in-browser.
+      const a = document.createElement('a');
+      a.href = resultUrl;
+      a.target = '_blank';
+      a.rel = 'noopener noreferrer';
+      a.click();
+    }
   }
 
   async function handleSaveResult() {

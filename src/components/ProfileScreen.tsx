@@ -4,6 +4,7 @@ import { useState, useEffect, useRef } from 'react';
 import { Camera, ChevronRight, Palette, Upload, LogOut, AlertCircle, Moon, Sun, Trash2 } from 'lucide-react';
 import { apiDelete, apiFetch, apiGet, apiPost } from '@/lib/api';
 import { useAuth } from '@/lib/auth';
+import ProfileMeasurements from './ProfileMeasurements';
 
 interface Props {
   gender: string;
@@ -290,6 +291,8 @@ export default function ProfileScreen({ gender: genderProp, onGenderChange }: Pr
         <h1 className="text-base font-bold">{user?.user_metadata?.full_name || 'Mon profil'}</h1>
         <p className="text-xs text-dim mt-0.5">{user?.email || ''}</p>
       </div>
+
+      <ProfileMeasurements />
 
       {/* Base photo */}
       <div className="px-5 mb-5">

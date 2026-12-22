@@ -12,6 +12,9 @@ create table public.profiles (
   display_name text,
   gender text default 'female' check (gender in ('female', 'male', 'neutral')),
   base_photo_url text,
+  torso_size json,
+  legs_size json,
+  feet_size integer,
   show_suggestions boolean default true,
   created_at timestamptz default now(),
   updated_at timestamptz default now()

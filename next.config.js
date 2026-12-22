@@ -48,4 +48,7 @@ const nextConfig = {
   },
 };
 
-module.exports = withPWA(nextConfig);
+// Apply PWA plugin only in production to keep dev asset serving stable.
+module.exports = process.env.NODE_ENV === 'production'
+  ? withPWA(nextConfig)
+  : nextConfig;

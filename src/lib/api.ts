@@ -6,6 +6,14 @@ const API_BASE = API.replace(/\/+$/, '');
 function resolveApiUrl(url: string): string {
   if (/^https?:\/\//i.test(url)) return url;
   if (!API_BASE) return url;
+  if (
+    typeof window !== 'undefined' &&
+    /^(localhost|127\.0\.0\.1)$/.test(window.location.hostname) &&
+    /^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/i.test(API_BASE) &&
+    url.startsWith('/api/')
+  ) {
+    return url;
+  }
   return url.startsWith('/') ? `${API_BASE}${url}` : `${API_BASE}/${url}`;
 }
 
